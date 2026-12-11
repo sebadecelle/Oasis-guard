@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oasis Guard : Stop à la Désertification !</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #fef3c7 0%, #fde68a 50%, #fcd34d 100%);
+            min-height: 100vh;
+            user-select: none;
+        }
+        h1, h2, h3, .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+        
+        /* Animations pour les tuiles */
+        @keyframes pulse-sand {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        @keyframes pop-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            80% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+
+        .tile-pop {
+            animation: pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .tile-danger {
+            animation: pulse-sand 1.5s infinite;
+            box-shadow: inset 0 0 12px rgba(220, 38, 38, 0.7);
+        }
+        .shake-anim {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        /* Styles des boutons ludiques */
+        .game-btn {
+            transition: all 0.15s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
+        }
+        .game-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+        }
+        .game-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .tool-selected {
+            ring: 4px solid #2563eb;
+            transform: translateY(-3px);
+            background-color: #eff6ff !important;
+            border-color: #2563eb !important;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center justify-between p-2 sm:p-4">
+
+    <!-- En-tête du jeu -->
+    <header class="w-full max-w-5xl bg-white/90 backdrop-blur-md rounded-2xl shadow-lg p-3 sm:p-4 mb-3 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+            <div class="bg-amber-500 text-white p-2.5 rounded-xl shadow-inner text-2xl">🌍</div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-amber-900 leading-tight">Oasis Guard</h1>
+                <p class="text-xs sm:text-sm text-amber-700 font-medium">Géographie • Fiche 01 : La désertification</p>
+            </div>
+        </div>
+
+        <!-- Compteurs de ressources et tour -->
+        <div class="flex items-center gap-2 sm:gap-4 flex-wrap">
+            <div class="bg-sky-100 border border-sky-300 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-sm" title="Points d'Action / Ressources">
+                <span class="text-xl">💧</span>
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-sky-700">Ressources</div>
+                    <div id="water-display" class="text-lg font-game font-bold text-sky-900 leading-none">100</div>
+                </div>
+            </div>
+
+            <div class="bg-emerald-100 border border-emerald-300 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-sm" title="Pourcentage de terres fertiles protégées">
+                <span class="text-xl">🌱</span>
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-emerald-700">Terres Saines</div>
+                    <div id="health-display" class="text-lg font-game font-bold text-emerald-900 leading-none">75%</div>
+                </div>
+            </div>
+
+            <div class="bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-sm">
+                <span class="text-xl">⏳</span>
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-amber-700">Année</div>
+                    <div id="turn-display" class="text-lg font-game font-bold text-amber-900 leading-none">1 / 12</div>
+                </div>
+            </div>
+
+            <button onclick="toggleFicheModal()" class="game-btn bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                <span>📖</span> <span class="hidden sm:inline">Fiche Savoir</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Zone principale : Grille de jeu + Panneau d'actions -->
+    <main class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 items-start my-auto">
+        
+        <!-- Colonne Gauche/Centre : Le Plateau de Jeu -->
+        <div class="lg:col-span-7 bg-white/95 rounded-3xl shadow-xl p-3 sm:p-5 border-2 border-amber-200 flex flex-col items-center">
+            <div class="w-full flex justify-between items-center mb-2 px-1">
+                <span class="text-xs sm:text-sm font-bold text-slate-600 flex items-center gap-1.5">
+                    <span class="inline-block w-3 h-3 rounded-full bg-red-500 animate-ping"></span>
+                    <span id="event-banner" class="text-amber-800">Climat stable. Protège les terres !</span>
+                </span>
+                <span class="text-xs bg-slate-100 px-2 py-1 rounded-lg text-slate-500 font-medium">Grille 6×6</span>
+            </div>
+
+            <!-- Grille 6x6 -->
+            <div id="game-grid" class="grid grid-cols-6 gap-1.5 sm:gap-2 w-full max-w-[440px] aspect-square bg-amber-900/10 p-2 rounded-2xl border-2 border-amber-900/20">
+                <!-- Généré dynamiquement par JS -->
+            </div>
+
+            <!-- Légende rapide -->
+            <div class="mt-3 flex flex-wrap justify-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 w-full">
+                <span class="flex items-center gap-1">🏘️ Village</span>
+                <span class="flex items-center gap-1">🌿 Terre arable</span>
+                <span class="flex items-center gap-1">🟤 Sol appauvri</span>
+                <span class="flex items-center gap-1">🏜️ Désert</span>
+                <span class="flex items-center gap-1">🪵 Palissade</span>
+                <span class="flex items-center gap-1">🌲 Brise-vent</span>
+            </div>
+        </div>
+
+        <!-- Colonne Droite : Outils de lutte & Actions -->
+        <div class="lg:col-span-5 flex flex-col gap-3">
+            
+            <!-- Boîte à outils (Solutions de la fiche) -->
+            <div class="bg-white/95 rounded-3xl shadow-xl p-4 border-2 border-emerald-200">
+                <h2 class="text-base sm:text-lg font-bold text-emerald-900 mb-1 flex items-center gap-2">
+                    <span>🛠️</span> Solutions contre la désertification
+                </h2>
+                <p class="text-xs text-slate-500 mb-3">Sélectionne une action puis clique sur une case du terrain :</p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2" id="tools-container">
+                    <!-- Outil 1 : Palissades -->
+                    <button onclick="selectTool('palissade')" id="tool-palissade" class="tool-btn text-left p-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-amber-50 transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-2xl bg-amber-100 p-2 rounded-xl">🪵</span>
+                            <div>
+                                <div class="font-bold text-sm text-slate-800">Fixer les dunes (Palissade)</div>
+                                <div class="text-[11px] text-slate-500 leading-tight">Sur le <b>Désert</b> : stoppe l'avancée du sable.</div>
+                            </div>
+                        </div>
+                        <span class="font-game font-bold text-sky-700 bg-sky-100 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap">20 💧</span>
+                    </button>
+
+                    <!-- Outil 2 : Restauration du sol -->
+                    <button onclick="selectTool('restore')" id="tool-restore" class="tool-btn text-left p-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-amber-50 transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-2xl bg-amber-100 p-2 rounded-xl">🌱</span>
+                            <div>
+                                <div class="font-bold text-sm text-slate-800">Restaurer le sol appauvri</div>
+                                <div class="text-[11px] text-slate-500 leading-tight">Sur <b>Sol appauvri</b> : rend les qualités nutritives.</div>
+                            </div>
+                        </div>
+                        <span class="font-game font-bold text-sky-700 bg-sky-100 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap">25 💧</span>
+                    </button>
+
+                    <!-- Outil 3 : Reforestation / Brise-vents -->
+                    <button onclick="selectTool('forest')" id="tool-forest" class="tool-btn text-left p-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-emerald-50 transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-2xl bg-emerald-100 p-2 rounded-xl">🌲</span>
+                            <div>
+                                <div class="font-bold text-sm text-slate-800">Reforestation & Brise-vent</div>
+                                <div class="text-[11px] text-slate-500 leading-tight">Sur <b>Terre arable</b> : bloque le vent et l'érosion.</div>
+                            </div>
+                        </div>
+                        <span class="font-game font-bold text-sky-700 bg-sky-100 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap">35 💧</span>
+                    </button>
+
+                    <!-- Outil 4 : Agriculture durable & Irrigation -->
+                    <button onclick="selectTool('agro')" id="tool-agro" class="tool-btn text-left p-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-emerald-50 transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-2xl bg-sky-100 p-2 rounded-xl">🌾</span>
+                            <div>
+                                <div class="font-bold text-sm text-slate-800">Agriculture durable & Jachère</div>
+                                <div class="text-[11px] text-slate-500 leading-tight">Sur <b>Terre arable</b> : produit +15 💧 par tour !</div>
+                            </div>
+                        </div>
+                        <span class="font-game font-bold text-sky-700 bg-sky-100 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap">30 💧</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Boutons de contrôle de tour et Quiz -->
+            <div class="bg-white/95 rounded-3xl shadow-xl p-4 border-2 border-amber-200 flex flex-col gap-2.5">
+                <button onclick="openQuizModal()" id="quiz-btn" class="game-btn w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-game font-bold py-2.5 px-4 rounded-2xl flex items-center justify-center gap-2 text-sm sm:text-base">
+                    <span>🧠</span> Défi Savoir (+35 💧 Bonus)
+                </button>
+
+                <button onclick="nextTurn()" id="next-turn-btn" class="game-btn w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-game font-bold py-3 px-4 rounded-2xl flex items-center justify-center gap-2 text-base sm:text-lg">
+                    <span>⏩</span> Passer à l'année suivante
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Message Toast (Notifications sans alert) -->
+    <div id="toast-box" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl font-medium text-sm transition-all duration-300 opacity-0 pointer-events-none z-50 flex items-center gap-2">
+        <span id="toast-icon">ℹ️</span>
+        <span id="toast-msg">Message</span>
+    </div>
+
+    <!-- MODAL 1 : Écran d'accueil / Règles -->
+    <div id="intro-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-4 border-amber-400 text-center">
+            <div class="text-5xl mb-3">🏜️🛡️🌳</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-amber-900 mb-2">Mission : Oasis Guard</h2>
+            <p class="text-slate-600 text-sm sm:text-base mb-4 leading-relaxed">
+                La désertification menace les zones semi-arides ! À cause de la <b>déforestation</b>, des <b>dérèglements climatiques</b> et de l'<b>érosion des sols</b>, le sable gagne du terrain.
+            </p>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-left text-xs sm:text-sm text-amber-950 mb-5 space-y-1.5">
+                <p>🎯 <b>Objectif :</b> Survivre <b>12 années</b> en gardant au moins <b>50% de terres saines</b> et en protégeant les 2 villages 🏘️.</p>
+                <p>🛠️ <b>Stratégie :</b> Utilise les solutions de ta fiche de cours (palissades, brise-vents, restauration des sols, agriculture durable).</p>
+                <p>🧠 <b>Astuce :</b> Réponds aux questions du <b>Défi Savoir</b> chaque année pour gagner de l'eau et des ressources !</p>
+            </div>
+            <button onclick="startGame()" class="game-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-game font-bold text-lg py-3 rounded-2xl">
+                Commencer la mission ! 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 2 : Quiz Éducatif (Défi Savoir) -->
+    <div id="quiz-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-4 border-indigo-400">
+            <div class="flex justify-between items-center mb-3">
+                <span class="bg-indigo-100 text-indigo-800 font-bold text-xs px-3 py-1 rounded-full">🧠 Défi Géographie</span>
+                <span class="text-xs font-bold text-sky-600">Récompense : +35 💧</span>
+            </div>
+            <h3 id="quiz-question" class="text-lg sm:text-xl font-bold text-slate-800 mb-4">Question ici...</h3>
+            <div id="quiz-options" class="space-y-2.5 mb-4">
+                <!-- Options générées en JS -->
+            </div>
+            <div id="quiz-feedback" class="hidden p-3 rounded-xl text-sm font-medium mb-4"></div>
+            <button id="quiz-close-btn" onclick="closeQuizModal()" class="hidden game-btn w-full bg-slate-800 text-white font-bold py-2.5 rounded-xl">
+                Continuer
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 3 : Fiche Savoir 01 (Aide-mémoire intégré) -->
+    <div id="fiche-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border-4 border-amber-400">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-amber-900">📖 Fiche savoir 01 : La désertification</h2>
+                <button onclick="toggleFicheModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-3 py-1 rounded-xl">✕</button>
+            </div>
+            
+            <div class="space-y-4 text-sm text-slate-700">
+                <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
+                    <h3 class="font-bold text-amber-900 mb-1">1. Définition et localisation</h3>
+                    <p>La désertification est la <b>dégradation des terres</b> dans les zones arides, semi-arides et subhumides sèches suite aux variations climatiques et aux activités humaines. Elle touche <b>tous les continents sauf l'Antarctique</b>.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="bg-red-50 p-3.5 rounded-2xl border border-red-200">
+                        <h3 class="font-bold text-red-900 mb-1.5">⚠️ Les causes</h3>
+                        <ul class="list-disc pl-4 space-y-1 text-xs">
+                            <li><b>La déforestation</b></li>
+                            <li><b>Dérèglements du climat :</b> faibles précipitations, sécheresses intenses et récurrentes (réchauffement climatique).</li>
+                            <li><b>Érosion des sols :</b> agriculture sur brûlis, non-respect des périodes de jachère, épuisement des nappes phréatiques.</li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-orange-50 p-3.5 rounded-2xl border border-orange-200">
+                        <h3 class="font-bold text-orange-900 mb-1.5">📉 Les conséquences</h3>
+                        <ul class="list-disc pl-4 space-y-1 text-xs">
+                            <li>Dégradation des conditions de vie (famines, maladies, manque d'eau).</li>
+                            <li>Destruction des écosystèmes et de la biodiversité.</li>
+                            <li>Détérioration des terres arables (inexploitables).</li>
+                            <li>Déplacements de populations, sources de conflits diplomatiques.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
+                    <h3 class="font-bold text-emerald-900 mb-1.5">🛡️ Lutter contre la désertification</h3>
+                    <ul class="list-disc pl-4 space-y-1 text-xs">
+                        <li><b>Agriculture durable</b> (respect de la jachère, bonne irrigation, sauvegarde des forêts).</li>
+                        <li><b>Restauration du sol appauvri</b> pour lui rendre ses qualités nutritives.</li>
+                        <li><b>Reforestation</b> et installation de <b>brise-vents naturels</b> (rangées d'arbres).</li>
+                        <li><b>Fixation des dunes</b> à l'aide de <b>palissades</b> le temps que la végétation pousse.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4 : Fin de partie (Victoire / Défaite) -->
+    <div id="gameover-modal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-4 border-amber-400 text-center">
+            <div id="end-emoji" class="text-6xl mb-3">🏆</div>
+            <h2 id="end-title" class="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">Victoire !</h2>
+            <p id="end-desc" class="text-slate-600 text-sm mb-5">Tu as réussi à stopper l'avancée du désert !</p>
+            <div id="end-stats" class="bg-slate-100 rounded-2xl p-3 mb-5 text-sm font-semibold text-slate-700"></div>
+            <button onclick="resetGame()" class="game-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-game font-bold text-lg py-3 rounded-2xl">
+                Rejouer 🔄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- BASE DE DONNÉES DES QUESTIONS (100% fidèle à la Fiche savoir 01) ---
+        const quizDatabase = [
+            {
+                q: "Quel est le seul continent qui n'est PAS touché par la désertification ?",
+                options: ["L'Europe", "L'Antarctique", "L'Amérique du Sud", "L'Océanie"],
+                correct: 1,
+                explanation: "Exact ! La désertification touche tous les continents sauf l'Antarctique."
+            },
+            {
+                q: "Qu'est-ce que la désertification selon la définition officielle ?",
+                options: [
+                    "La création naturelle de dunes au bord de la mer",
+                    "La dégradation des terres dans les zones arides, semi-arides et subhumides sèches",
+                    "La fonte des glaciers en haute montagne",
+                    "L'inondation des terres agricoles"
+                ],
+                correct: 1,
+                explanation: "Bravo ! C'est la dégradation des terres due aux variations climatiques et aux activités humaines."
+            },
+            {
+                q: "Parmi ces pratiques agricoles, laquelle provoque l'érosion des sols ?",
+                options: [
+                    "L'agriculture sur brûlis et le non-respect de la jachère",
+                    "La plantation de rangées d'arbres",
+                    "L'installation de palissades",
+                    "La restauration des qualités nutritives du sol"
+                ],
+                correct: 0,
+                explanation: "Tout à fait ! L'agriculture sur brûlis, l'absence de jachère et l'épuisement des nappes phréatiques érodent les sols."
+            },
+            {
+                q: "Comment peut-on stopper concrètement l'avancée du sable et fixer les dunes ?",
+                options: [
+                    "En creusant des puits profonds dans les nappes phréatiques",
+                    "En installant des palissades et des brise-vents naturels (rangées d'arbres)",
+                    "En pratiquant l'agriculture sur brûlis",
+                    "En bétonnant tout le désert"
+                ],
+                correct: 1,
+                explanation: "Parfait ! Les palissades fixent les dunes le temps que la végétation se développe, et les arbres servent de brise-vents."
+            },
+            {
+                q: "Quelle est une conséquence géopolitique et humaine majeure de la désertification ?",
+                options: [
+                    "L'augmentation de la biodiversité",
+                    "Le refroidissement climatique local",
+                    "Les déplacements de populations, sources de conflits diplomatiques",
+                    "L'enrichissement rapide des terres arables"
+                ],
+                correct: 2,
+                explanation: "Oui ! La désertification entraîne famines, manque d'eau et déplacements de populations qui créent des conflits diplomatiques."
+            },
+            {
+                q: "Pourquoi faut-il restaurer un sol appauvri ?",
+                options: [
+                    "Pour lui rendre les qualités nutritives nécessaires au développement de la végétation",
+                    "Pour le transformer en sable fin",
+                    "Pour empêcher la pluie de s'infiltrer",
+                    "Pour accélérer la déforestation"
+                ],
+                correct: 0,
+                explanation: "Exactement ! Sans qualités nutritives, la végétation ne peut pas repousser."
+            },
+            {
+                q: "Quel facteur climatique accentue la désertification ?",
+                options: [
+                    "Des pluies abondantes toute l'année",
+                    "De faibles précipitations et des sécheresses intenses et récurrentes",
+                    "Des hivers très neigeux",
+                    "L'absence totale de vent"
+                ],
+                correct: 1,
+                explanation: "Bien joué ! Les sécheresses récurrentes sont accentuées par le réchauffement climatique."
+            }
+        ];
+
+        // --- ÉTAT DU JEU ---
+        const GRID_SIZE = 6;
+        const MAX_TURNS = 12;
+        let grid = [];
+        let water = 100;
+        let turn = 1;
+        let selectedTool = null;
+        let quizAnsweredThisTurn = false;
+        let usedQuestions = [];
+        let isGameOver = false;
+
+        // Types de cases :
+        // 'village' : Village à protéger (2 sur la carte)
+        // 'arable' : Terre arable saine (🌿)
+        // 'degraded' : Sol appauvri / érodé (🟤)
+        // 'desert' : Désert / Sable (🏜️)
+        // 'palissade' : Dune fixée par palissade (🪵)
+        // 'forest' : Brise-vent / Reforestation (🌲)
+        // 'agro' : Agriculture durable (🌾)
+
+        const TOOL_COSTS = {
+            palissade: 20,
+            restore: 25,
+            forest: 35,
+            agro: 30
+        };
+
+        // Événements climatiques/humains aléatoires à chaque tour
+        const TURN_EVENTS = [
+            { text: "☀️ Sécheresse intense ! Le désert progresse plus vite.", severity: 2, type: "climate" },
+            { text: "🪓 Déforestation illégale signalée ! Des sols s'appauvrissent.", severity: 1, type: "deforest" },
+            { text: "🔥 Agriculture sur brûlis détectée ! Érosion des sols.", severity: 1, type: "erosion" },
+            { text: "💨 Vents violents et faibles précipitations...", severity: 2, type: "wind" },
+            { text: "🌦️ Quelques précipitations saisonnières (+10 💧).", severity: 1, type: "rain" }
+        ];
+
+        // --- INITIALISATION ---
+        function initGrid() {
+            grid = [];
+            for (let r = 0; r < GRID_SIZE; r++) {
+                let row = [];
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    // Le désert commence sur la colonne de gauche (col 0) et quelques cases de col 1
+                    if (c === 0) {
+                        row.push({ type: 'desert', danger: false });
+                    } else if (c === 1 && (r === 1 || r === 4)) {
+                        row.push({ type: 'desert', danger: false });
+                    } else if (c === 1) {
+                        row.push({ type: 'degraded', danger: false });
+                    } else if ((r === 2 && c === 4) || (r === 4 && c === 3)) {
+                        row.push({ type: 'village', danger: false });
+                    } else {
+                        row.push({ type: 'arable', danger: false });
+                    }
+                }
+                grid.push(row);
+            }
+            markDangerTiles();
+        }
+
+        function startGame() {
+            document.getElementById('intro-modal').classList.add('hidden');
+            resetGame();
+        }
+
+        function resetGame() {
+            water = 100;
+            turn = 1;
+            selectedTool = null;
+            quizAnsweredThisTurn = false;
+            usedQuestions = [];
+            isGameOver = false;
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('quiz-btn').disabled = false;
+            document.getElementById('quiz-btn').innerHTML = `<span>🧠</span> Défi Savoir (+35 💧 Bonus)`;
+            document.getElementById('event-banner').textContent = "Année 1 : Le désert menace à l'Ouest !";
+            
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('tool-selected'));
+            initGrid();
+            renderGrid();
+            updateUI();
+        }
+
+        // --- LOGIQUE DE RENDU ---
+        function renderGrid() {
+            const gridEl = document.getElementById('game-grid');
+            gridEl.innerHTML = '';
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = grid[r][c];
+                    const tile = document.createElement('button');
+                    tile.className = `relative rounded-xl flex flex-col items-center justify-center transition-all duration-200 border-2 shadow-sm focus:outline-none overflow-hidden `;
+                    
+                    // Apparence selon le type de terrain
+                    if (cell.type === 'desert') {
+                        tile.className += 'bg-amber-300 border-amber-400 hover:bg-amber-200';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl">🏜️</span>';
+                    } else if (cell.type === 'degraded') {
+                        tile.className += 'bg-stone-300 border-stone-400 hover:bg-stone-200';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl">🟤</span>';
+                    } else if (cell.type === 'arable') {
+                        tile.className += 'bg-lime-200 border-lime-400 hover:bg-lime-100';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl">🌿</span>';
+                    } else if (cell.type === 'palissade') {
+                        tile.className += 'bg-amber-200 border-amber-600';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl tile-pop">🪵</span><span class="text-[9px] font-bold text-amber-900 bg-white/70 px-1 rounded">Fixé</span>';
+                    } else if (cell.type === 'forest') {
+                        tile.className += 'bg-emerald-300 border-emerald-600';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl tile-pop">🌲</span><span class="text-[9px] font-bold text-emerald-950 bg-white/70 px-1 rounded">Brise-vent</span>';
+                    } else if (cell.type === 'agro') {
+                        tile.className += 'bg-teal-200 border-teal-500';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl tile-pop">🌾</span><span class="text-[9px] font-bold text-teal-950 bg-white/70 px-1 rounded">+15💧</span>';
+                    } else if (cell.type === 'village') {
+                        tile.className += 'bg-rose-100 border-rose-400';
+                        tile.innerHTML = '<span class="text-2xl sm:text-3xl">🏘️</span><span class="text-[9px] font-bold text-rose-900 bg-white/80 px-1 rounded">Village</span>';
+                    }
+
+                    // Indicateur visuel si menacé directement par le désert
+                    if (cell.danger && cell.type !== 'desert' && cell.type !== 'palissade' && cell.type !== 'forest') {
+                        tile.className += ' tile-danger';
+                    }
+
+                    tile.onclick = () => handleTileClick(r, c);
+                    gridEl.appendChild(tile);
+                }
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('water-display').textContent = water;
+            document.getElementById('turn-display').textContent = `${turn} / ${MAX_TURNS}`;
+
+            // Calculer le % de terres non-désertiques
+            let healthyCount = 0;
+            const totalTiles = GRID_SIZE * GRID_SIZE;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (grid[r][c].type !== 'desert') {
+                        healthyCount++;
+                    }
+                }
+            }
+            const healthPercent = Math.round((healthyCount / totalTiles) * 100);
+            const healthEl = document.getElementById('health-display');
+            healthEl.textContent = `${healthPercent}%`;
+            
+            if (healthPercent < 55) {
+                healthEl.className = "text-lg font-game font-bold text-red-600 leading-none";
+            } else {
+                healthEl.className = "text-lg font-game font-bold text-emerald-900 leading-none";
+            }
+        }
+
+        // --- INTERACTIONS DU JOUEUR ---
+        function selectTool(toolName) {
+            selectedTool = toolName;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('tool-selected'));
+            document.getElementById(`tool-${toolName}`).classList.add('tool-selected');
+        }
+
+        function handleTileClick(r, c) {
+            if (isGameOver) return;
+
+            if (!selectedTool) {
+                showToast("Sélectionne d'abord une solution à droite !", "👉");
+                return;
+            }
+
+            const cell = grid[r][c];
+            const cost = TOOL_COSTS[selectedTool];
+
+            if (water < cost) {
+                showToast("Pas assez de ressources 💧 ! Fais le Défi Savoir ou passe l'année.", "⚠️");
+                return;
+            }
+
+            // Vérification de compatibilité terrain / action selon la fiche de cours
+            if (selectedTool === 'palissade') {
+                if (cell.type !== 'desert') {
+                    showToast("Les palissades se posent uniquement sur le DÉSERT 🏜️ pour fixer les dunes !", "🪵");
+                    return;
+                }
+                cell.type = 'palissade';
+                showToast("Dune fixée par des palissades ! Le sable est bloqué.", "✅");
+            } 
+            else if (selectedTool === 'restore') {
+                if (cell.type !== 'degraded') {
+                    showToast("La restauration s'applique sur un SOL APPAUVRI 🟤 !", "🌱");
+                    return;
+                }
+                cell.type = 'arable';
+                showToast("Sol restauré ! Il a retrouvé ses qualités nutritives.", "✅");
+            } 
+            else if (selectedTool === 'forest') {
+                if (cell.type !== 'arable') {
+                    showToast("Plante une forêt / brise-vent sur une TERRE ARABLE 🌿 !", "🌲");
+                    return;
+                }
+                cell.type = 'forest';
+                showToast("Brise-vent planté ! Protège les cases voisines contre le vent et le sable.", "✅");
+            } 
+            else if (selectedTool === 'agro') {
+                if (cell.type !== 'arable') {
+                    showToast("L'agriculture durable s'installe sur une TERRE ARABLE 🌿 !", "🌾");
+                    return;
+                }
+                cell.type = 'agro';
+                showToast("Agriculture durable installée ! (+15 💧 par année)", "✅");
+            }
+
+            water -= cost;
+            markDangerTiles();
+            renderGrid();
+            updateUI();
+        }
+
+        // --- PROGRESSION DU TOUR & PROPAGATION DU DÉSERT ---
+        function markDangerTiles() {
+            const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    grid[r][c].danger = false;
+                    if (grid[r][c].type !== 'desert') {
+                        for (let [dr, dc] of dirs) {
+                            let nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                                if (grid[nr][nc].type === 'desert') {
+                                    grid[r][c].danger = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function hasAdjacentForest(r, c) {
+            const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+            for (let [dr, dc] of dirs) {
+                let nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                    if (grid[nr][nc].type === 'forest') return true;
+                }
+            }
+            return false;
+        }
+
+        function nextTurn() {
+            if (isGameOver) return;
+
+            // 1. Gains d'eau (base + agriculture durable)
+            let agroCount = 0;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (grid[r][c].type === 'agro') agroCount++;
+                }
+            }
+            let waterGain = 20 + (agroCount * 15);
+            water += waterGain;
+
+            // 2. Tirage d'un événement climatique ou humain
+            const ev = TURN_EVENTS[Math.floor(Math.random() * TURN_EVENTS.length)];
+            document.getElementById('event-banner').textContent = ev.text;
+            if (ev.type === 'rain') water += 10;
+
+            // 3. Propagation de la désertification
+            let newDesertCandidates = [];
+            let newDegradedCandidates = [];
+            const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (grid[r][c].type === 'desert') {
+                        for (let [dr, dc] of dirs) {
+                            let nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                                let target = grid[nr][nc];
+                                // Les palissades et forêts bloquent le sable !
+                                if (target.type === 'palissade' || target.type === 'forest') continue;
+                                // Une forêt adjacente protège aussi la case
+                                if (hasAdjacentForest(nr, nc) && Math.random() < 0.75) continue;
+
+                                if (target.type === 'degraded') {
+                                    newDesertCandidates.push({ r: nr, c: nc });
+                                } else if (target.type === 'arable' || target.type === 'agro' || target.type === 'village') {
+                                    newDegradedCandidates.push({ r: nr, c: nc, isVillage: target.type === 'village' });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Appliquer la dégradation sur quelques cases aléatoires selon la sévérité
+            const attacks = ev.severity + (turn > 6 ? 1 : 0);
+            
+            // Transformer sols appauvris en désert
+            shuffleArray(newDesertCandidates);
+            for (let i = 0; i < Math.min(attacks, newDesertCandidates.length); i++) {
+                let pos = newDesertCandidates[i];
+                grid[pos.r][pos.c].type = 'desert';
+            }
+
+            // Appauvrir des terres arables adjacentes
+            shuffleArray(newDegradedCandidates);
+            for (let i = 0; i < Math.min(attacks, newDegradedCandidates.length); i++) {
+                let pos = newDegradedCandidates[i];
+                if (pos.isVillage) {
+                    // Un village touché par le désert = défaite !
+                    grid[pos.r][pos.c].type = 'desert';
+                    renderGrid();
+                    updateUI();
+                    endGame(false, "Un village a été englouti par le désert ! Les populations ont dû fuir (déplacements de populations).");
+                    return;
+                }
+                grid[pos.r][pos.c].type = 'degraded';
+            }
+
+            // Si événement déforestation/érosion, appauvrir 1 terre arable aléatoire
+            if (ev.type === 'deforest' || ev.type === 'erosion') {
+                let arables = [];
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        if (grid[r][c].type === 'arable') arables.push({r, c});
+                    }
+                }
+                if (arables.length > 0) {
+                    let pick = arables[Math.floor(Math.random() * arables.length)];
+                    grid[pick.r][pick.c].type = 'degraded';
+                }
+            }
+
+            // 4. Vérifier condition de défaite (% de terres saines < 50%)
+            let healthyCount = 0;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (grid[r][c].type !== 'desert') healthyCount++;
+                }
+            }
+            const healthPercent = Math.round((healthyCount / (GRID_SIZE * GRID_SIZE)) * 100);
+
+            if (healthPercent < 50) {
+                renderGrid();
+                updateUI();
+                endGame(false, `Plus de la moitié des terres (${100 - healthPercent}%) sont devenues désertiques et inexploitables !`);
+                return;
+            }
+
+            // 5. Tour suivant ou Victoire
+            if (turn >= MAX_TURNS) {
+                renderGrid();
+                updateUI();
+                endGame(true, `Félicitations ! Tu as protégé le territoire pendant 12 ans et maintenu ${healthPercent}% de terres saines !`);
+                return;
+            }
+
+            turn++;
+            quizAnsweredThisTurn = false;
+            const quizBtn = document.getElementById('quiz-btn');
+            quizBtn.disabled = false;
+            quizBtn.innerHTML = `<span>🧠</span> Défi Savoir (+35 💧 Bonus)`;
+
+            markDangerTiles();
+            renderGrid();
+            updateUI();
+            showToast(`Année ${turn} ! Tu as récolté +${waterGain} 💧.`, "⏳");
+        }
+
+        // --- SYSTÈME DE QUIZ ---
+        function openQuizModal() {
+            if (quizAnsweredThisTurn) return;
+
+            // Sélectionner une question non encore posée
+            let available = quizDatabase.map((_, idx) => idx).filter(idx => !usedQuestions.includes(idx));
+            if (available.length === 0) {
+                usedQuestions = [];
+                available = quizDatabase.map((_, idx) => idx);
+            }
+            const qIndex = available[Math.floor(Math.random() * available.length)];
+            usedQuestions.push(qIndex);
+            const qObj = quizDatabase[qIndex];
+
+            document.getElementById('quiz-question').textContent = qObj.q;
+            const optionsEl = document.getElementById('quiz-options');
+            optionsEl.innerHTML = '';
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('quiz-close-btn').classList.add('hidden');
+
+            qObj.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 rounded-xl border-2 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50 font-medium text-sm transition";
+                btn.textContent = optText;
+                btn.onclick = () => checkQuizAnswer(idx, qObj, btn);
+                optionsEl.appendChild(btn);
+            });
+
+            document.getElementById('quiz-modal').classList.remove('hidden');
+        }
+
+        function checkQuizAnswer(selectedIdx, qObj, clickedBtn) {
+            const buttons = document.getElementById('quiz-options').querySelectorAll('button');
+            buttons.forEach(b => b.disabled = true);
+
+            const feedbackEl = document.getElementById('quiz-feedback');
+            feedbackEl.classList.remove('hidden');
+
+            if (selectedIdx === qObj.correct) {
+                clickedBtn.classList.add('bg-emerald-100', 'border-emerald-500', 'text-emerald-900');
+                feedbackEl.className = "p-3 rounded-xl text-sm font-medium mb-4 bg-emerald-100 text-emerald-900 border border-emerald-300";
+                feedbackEl.innerHTML = `<b>Bonne réponse ! (+35 💧)</b><br>${qObj.explanation}`;
+                water += 35;
+                updateUI();
+            } else {
+                clickedBtn.classList.add('bg-red-100', 'border-red-500', 'text-red-900');
+                buttons[qObj.correct].classList.add('bg-emerald-100', 'border-emerald-500');
+                feedbackEl.className = "p-3 rounded-xl text-sm font-medium mb-4 bg-red-100 text-red-900 border border-red-300";
+                feedbackEl.innerHTML = `<b>Oups, pas tout à fait ! (+10 💧 de consolation)</b><br>${qObj.explanation}`;
+                water += 10;
+                updateUI();
+            }
+
+            quizAnsweredThisTurn = true;
+            const quizBtn = document.getElementById('quiz-btn');
+            quizBtn.disabled = true;
+            quizBtn.innerHTML = `<span>✔️</span> Défi accompli cette année`;
+            document.getElementById('quiz-close-btn').classList.remove('hidden');
+        }
+
+        function closeQuizModal() {
+            document.getElementById('quiz-modal').classList.add('hidden');
+        }
+
+        // --- FIN DE PARTIE & UTILITAIRES ---
+        function endGame(victory, message) {
+            isGameOver = true;
+            const modal = document.getElementById('gameover-modal');
+            document.getElementById('end-emoji').textContent = victory ? "🏆🌳" : "🏜️💔";
+            document.getElementById('end-title').textContent = victory ? "Mission Réussie !" : "Désertification Critique !";
+            document.getElementById('end-title').className = `text-2xl sm:text-3xl font-bold mb-2 ${victory ? 'text-emerald-700' : 'text-red-600'}`;
+            document.getElementById('end-desc').textContent = message;
+            document.getElementById('end-stats').textContent = `Année atteinte : ${turn} / ${MAX_TURNS} • Ressources restantes : ${water} 💧`;
+            modal.classList.remove('hidden');
+        }
+
+        function toggleFicheModal() {
+            document.getElementById('fiche-modal').classList.toggle('hidden');
+        }
+
+        let toastTimeout;
+        function showToast(msg, icon = "ℹ️") {
+            const toast = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 3000);
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // Initialisation au chargement
+        window.onload = function() {
+            initGrid();
+            renderGrid();
+            updateUI();
+        };
+    </script>
+</body>
+</html>
